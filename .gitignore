@@ -1,0 +1,25 @@
+# Build output
+build/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Game ROMs (copyrighted)
+games/*.gb
+games/*.gbc
+games/*.sav
+
+# Test ROMs (external / large)
+roms/
+
+# Compiled objects / artifacts
+*.o
+*.a
+*.dylib
+*.so
+compile_commands.json
