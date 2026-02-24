@@ -38,10 +38,19 @@ sudo apt install cmake g++ libsdl2-dev libncurses-dev
 ## Building
 
 ```bash
+git clone --recurse-submodules <repo-url>
+cd Emulate
 mkdir -p build && cd build
 cmake ..
 make -j
 ```
+
+If you already cloned without `--recurse-submodules`:
+```bash
+git submodule update --init --recursive
+```
+
+CMake will automatically download the pre-built Mooneye test ROMs on first configure.
 
 This produces:
 - `emulate` — headless emulator (runs a ROM for N steps, prints serial output)
@@ -91,8 +100,13 @@ Run tests:
 ```bash
 cd build
 ./emulate_tests                    # unit tests
-ctest                              # all registered CTest tests
+ctest                              # all tests (sets ROM paths automatically)
 ```
+
+Test ROM sources (fetched as git submodules / CMake downloads):
+- [Blargg's gb-test-roms](https://github.com/retrio/gb-test-roms) — submodule at `roms/gb-test-roms/`
+- [Mooneye test suite](https://github.com/Gekkio/mooneye-test-suite) — submodule at `roms/mooneye-test-suite/`
+- [Mooneye pre-built ROMs](https://gekkio.fi/files/mooneye-test-suite/) — downloaded by CMake to `roms/mooneye-built/`
 
 ## Project Structure
 

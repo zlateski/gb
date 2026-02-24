@@ -1,0 +1,6 @@
+[submodule "roms/gb-test-roms"]
+	path = roms/gb-test-roms
+	url = https://github.com/retrio/gb-test-roms.git
+[submodule "roms/mooneye-test-suite"]
+	path = roms/mooneye-test-suite
+	url = https://github.com/Gekkio/mooneye-test-suite.git

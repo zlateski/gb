@@ -62,8 +62,37 @@ if(BUILD_TESTING)
     add_test(NAME emulator_unit_tests COMMAND emulate_tests)
 
     if(ENABLE_ROM_TESTS)
+        # ── Download pre-built Mooneye test ROMs ────────────────────────────
+        set(MOONEYE_BUILD "mts-20240926-1737-443f6e1")
+        set(MOONEYE_URL "https://gekkio.fi/files/mooneye-test-suite/${MOONEYE_BUILD}/${MOONEYE_BUILD}.tar.gz")
+        set(MOONEYE_BUILT_DIR "${CMAKE_SOURCE_DIR}/roms/mooneye-built")
+        set(MOONEYE_STAMP "${MOONEYE_BUILT_DIR}/${MOONEYE_BUILD}/.downloaded")
+
+        if(NOT EXISTS "${MOONEYE_STAMP}")
+            message(STATUS "Downloading Mooneye pre-built ROMs: ${MOONEYE_BUILD}")
+            file(DOWNLOAD "${MOONEYE_URL}" "${MOONEYE_BUILT_DIR}/${MOONEYE_BUILD}.tar.gz"
+                 STATUS dl_status
+                 SHOW_PROGRESS)
+            list(GET dl_status 0 dl_code)
+            if(dl_code EQUAL 0)
+                execute_process(
+                    COMMAND ${CMAKE_COMMAND} -E tar xzf "${MOONEYE_BUILT_DIR}/${MOONEYE_BUILD}.tar.gz"
+                    WORKING_DIRECTORY "${MOONEYE_BUILT_DIR}")
+                file(REMOVE "${MOONEYE_BUILT_DIR}/${MOONEYE_BUILD}.tar.gz")
+                file(WRITE "${MOONEYE_STAMP}" "downloaded")
+            else()
+                message(WARNING "Failed to download Mooneye ROMs (status ${dl_code})")
+            endif()
+        endif()
+
+        # ── Blargg ROMs come from the gb-test-roms submodule ────────────────
+        set(BLARGG_ROM_DIR "${CMAKE_SOURCE_DIR}/roms/gb-test-roms")
+        set(MOONEYE_ROM_DIR "${MOONEYE_BUILT_DIR}/${MOONEYE_BUILD}")
+
         add_executable(rom_regression tests/rom_regression.cpp)
         target_link_libraries(rom_regression PRIVATE gbcore)
         add_test(NAME rom_regression COMMAND rom_regression)
+        set_tests_properties(rom_regression PROPERTIES
+            ENVIRONMENT "BLARGG_ROM_DIR=${BLARGG_ROM_DIR};MOONEYE_ROM_DIR=${MOONEYE_ROM_DIR}")
     endif()
 endif()

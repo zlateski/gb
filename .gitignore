@@ -14,8 +14,8 @@ games/*.gb
 games/*.gbc
 games/*.sav
 
-# Test ROMs (external / large)
-roms/
+# Test ROMs — pre-built binaries (downloaded by CMake)
+roms/mooneye-built/
 
 # Compiled objects / artifacts
 *.o
