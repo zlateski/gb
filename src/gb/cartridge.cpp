@@ -86,6 +86,16 @@ bool Cartridge::loadFromFile(const std::string& path) {
         title_.push_back(static_cast<char>(ch));
     }
 
+    // Detect mapper type.
+    if (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03) {
+        mapper_ = MapperType::MBC1;
+    } else if (cartridgeType_ == 0x00 && rom_.size() > 0x8000) {
+        // Bootleg multicart: header says ROM-only but actual ROM is larger.
+        mapper_ = MapperType::Multicart;
+    } else {
+        mapper_ = MapperType::None;
+    }
+
     initializeRam();
 
     // Load battery-backed SRAM from .sav file if present.
@@ -95,6 +105,8 @@ bool Cartridge::loadFromFile(const std::string& path) {
     bankingModeSelect_ = false;
     romBankLow5_ = 1;
     bankHigh2_ = 0;
+    multicartBase_ = 0;
+    multicartBank_ = 1;
 
     return true;
 }
@@ -110,9 +122,20 @@ uint8_t Cartridge::readRom(uint16_t addr) const {
 
     const size_t numBanks = std::max<size_t>(1, rom_.size() / 0x4000);
 
+    if (mapper_ == MapperType::Multicart) {
+        if (addr < 0x4000) {
+            size_t bank = static_cast<size_t>(multicartBase_) % numBanks;
+            size_t offset = bank * 0x4000 + addr;
+            return rom_[offset % rom_.size()];
+        }
+        size_t bank = (static_cast<size_t>(multicartBase_) + multicartBank_) % numBanks;
+        size_t offset = bank * 0x4000 + (addr - 0x4000);
+        return rom_[offset % rom_.size()];
+    }
+
     if (addr < 0x4000) {
         size_t bank = 0;
-        if (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03 && bankingModeSelect_) {
+        if (mapper_ == MapperType::MBC1 && bankingModeSelect_) {
             bank = (static_cast<size_t>(bankHigh2_) << 5) % numBanks;
         }
         size_t offset = bank * 0x4000 + addr;
@@ -120,7 +143,7 @@ uint8_t Cartridge::readRom(uint16_t addr) const {
     }
 
     size_t bank = 1;
-    if (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03) {
+    if (mapper_ == MapperType::MBC1) {
         bank = (static_cast<size_t>(bankHigh2_) << 5) | romBankLow5_;
         bank %= numBanks;
         if (bank == 0) {
@@ -133,7 +156,24 @@ uint8_t Cartridge::readRom(uint16_t addr) const {
 }
 
 void Cartridge::writeRom(uint16_t addr, uint8_t value) {
-    if (!(cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03)) {
+    if (mapper_ == MapperType::Multicart) {
+        if (addr <= 0x1FFF) {
+            // Base bank register: selects the 32KB game page.
+            multicartBase_ = value;
+            return;
+        }
+        if (addr <= 0x3FFF) {
+            // Bank select within current game page (4-bit, MBC1M-style).
+            multicartBank_ = value & 0x0F;
+            if (multicartBank_ == 0) {
+                multicartBank_ = 1;
+            }
+            return;
+        }
+        return;
+    }
+
+    if (mapper_ != MapperType::MBC1) {
         return;
     }
 
@@ -165,12 +205,12 @@ uint8_t Cartridge::readRam(uint16_t addr) const {
         return 0xFF;
     }
 
-    if (!ramEnabled_ && (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03)) {
+    if (!ramEnabled_ && mapper_ == MapperType::MBC1) {
         return 0xFF;
     }
 
     size_t index = addr - 0xA000;
-    if (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03 && bankingModeSelect_) {
+    if (mapper_ == MapperType::MBC1 && bankingModeSelect_) {
         index += static_cast<size_t>(bankHigh2_) * 0x2000;
     }
 
@@ -182,12 +222,12 @@ void Cartridge::writeRam(uint16_t addr, uint8_t value) {
         return;
     }
 
-    if (!ramEnabled_ && (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03)) {
+    if (!ramEnabled_ && mapper_ == MapperType::MBC1) {
         return;
     }
 
     size_t index = addr - 0xA000;
-    if (cartridgeType_ >= 0x01 && cartridgeType_ <= 0x03 && bankingModeSelect_) {
+    if (mapper_ == MapperType::MBC1 && bankingModeSelect_) {
         index += static_cast<size_t>(bankHigh2_) * 0x2000;
     }
 
@@ -269,7 +309,9 @@ void Cartridge::initializeRam() {
     size_t ramSize = ramSizeFromCode(ramSizeCode_);
     size_t expectedRomBanks = romBankCountFromCode(romSizeCode_);
 
-    if (expectedRomBanks != 0 && rom_.size() < expectedRomBanks * 0x4000) {
+    // Don't resize multicart ROMs based on header — the header lies.
+    if (mapper_ != MapperType::Multicart &&
+        expectedRomBanks != 0 && rom_.size() < expectedRomBanks * 0x4000) {
         rom_.resize(expectedRomBanks * 0x4000, 0xFF);
     }
 

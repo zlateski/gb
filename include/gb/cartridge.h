@@ -33,6 +33,8 @@ public:
     void saveSram() const;
 
 private:
+    enum class MapperType { None, MBC1, Multicart };
+
     void initializeRam();
 
     std::vector<uint8_t> rom_;
@@ -44,10 +46,17 @@ private:
     uint8_t romSizeCode_ = 0;
     uint8_t ramSizeCode_ = 0;
 
+    MapperType mapper_ = MapperType::None;
+
+    // MBC1 registers
     bool ramEnabled_ = false;
     bool bankingModeSelect_ = false;
     uint8_t romBankLow5_ = 1;
     uint8_t bankHigh2_ = 0;
+
+    // Multicart registers
+    uint8_t multicartBase_ = 0;  // base bank for 0x0000-0x3FFF
+    uint8_t multicartBank_ = 1;  // 4-bit bank select for 0x4000-0x7FFF
 };
 
 } // namespace gb
