@@ -123,6 +123,7 @@ uint8_t Cartridge::readRom(uint16_t addr) const {
     const size_t numBanks = std::max<size_t>(1, rom_.size() / 0x4000);
 
     if (mapper_ == MapperType::Multicart) {
+        // Menu mode: base selects 32KB page, multicartBank_ selects within.
         if (addr < 0x4000) {
             size_t bank = static_cast<size_t>(multicartBase_) % numBanks;
             size_t offset = bank * 0x4000 + addr;
@@ -133,21 +134,24 @@ uint8_t Cartridge::readRom(uint16_t addr) const {
         return rom_[offset % rom_.size()];
     }
 
+    // MBC1 (or Multicart after game select — multicartBase_ offsets all banks).
     if (addr < 0x4000) {
-        size_t bank = 0;
+        size_t bank = multicartBase_;
         if (mapper_ == MapperType::MBC1 && bankingModeSelect_) {
-            bank = (static_cast<size_t>(bankHigh2_) << 5) % numBanks;
+            bank += (static_cast<size_t>(bankHigh2_) << 5);
         }
+        bank %= numBanks;
         size_t offset = bank * 0x4000 + addr;
         return rom_[offset % rom_.size()];
     }
 
-    size_t bank = 1;
+    size_t bank = static_cast<size_t>(multicartBase_) + 1;
     if (mapper_ == MapperType::MBC1) {
-        bank = (static_cast<size_t>(bankHigh2_) << 5) | romBankLow5_;
+        bank = static_cast<size_t>(multicartBase_) +
+               ((static_cast<size_t>(bankHigh2_) << 5) | romBankLow5_);
         bank %= numBanks;
-        if (bank == 0) {
-            bank = 1;
+        if (bank == multicartBase_) {
+            bank = multicartBase_ + 1;
         }
     }
 
@@ -159,7 +163,16 @@ void Cartridge::writeRom(uint16_t addr, uint8_t value) {
     if (mapper_ == MapperType::Multicart) {
         if (addr <= 0x1FFF) {
             // Base bank register: selects the 32KB game page.
+            // A non-zero value latches the game and switches to MBC1 mode
+            // so the selected game's own MBC1 writes work normally.
             multicartBase_ = value;
+            if (value != 0) {
+                mapper_ = MapperType::MBC1;
+                romBankLow5_ = 1;
+                bankHigh2_ = 0;
+                ramEnabled_ = false;
+                bankingModeSelect_ = false;
+            }
             return;
         }
         if (addr <= 0x3FFF) {
